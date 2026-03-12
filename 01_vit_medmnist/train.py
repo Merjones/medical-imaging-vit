@@ -47,7 +47,7 @@ def get_args():
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--data-dir", default="./data")
     parser.add_argument("--save-dir", default="./checkpoints/01_vit_medmnist")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -142,9 +142,9 @@ def run_epoch(model, loader, criterion, optimizer, device, train=True):
             preds = probs.argmax(dim=1)
 
             total_loss  += loss.item() * imgs.size(0)
-            all_targets.append(targets.cpu().numpy())
-            all_preds.append(preds.cpu().numpy())
-            all_probs.append(probs.cpu().numpy())
+            all_targets.append(targets.detach().cpu().numpy())
+            all_preds.append(preds.detach().cpu().numpy())
+            all_probs.append(probs.detach().cpu().numpy())
 
     all_targets = np.concatenate(all_targets)
     all_preds   = np.concatenate(all_preds)
@@ -220,4 +220,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()
