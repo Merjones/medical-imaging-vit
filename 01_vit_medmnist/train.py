@@ -19,6 +19,8 @@ Key concepts covered:
 
 import argparse
 import os
+import sys
+from datetime import datetime
 
 import medmnist
 import numpy as np
@@ -30,6 +32,9 @@ from timm import create_model
 from torch.utils.data import DataLoader
 from torchvision import transforms
 from tqdm import tqdm
+
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from utils.plotting import MetricsLogger
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +192,11 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
-    os.makedirs(args.save_dir, exist_ok=True)
+    run_dir = os.path.join(args.save_dir, datetime.now().strftime("run_%Y%m%d_%H%M%S"))
+    os.makedirs(run_dir, exist_ok=True)
+
+    logger = MetricsLogger(run_dir)
+    logger.save_config(vars(args))
 
     best_val_auc = 0.0
     for epoch in range(1, args.epochs + 1):
@@ -203,20 +212,25 @@ def main():
             f"| val    loss={vl_loss:.4f}  bal_acc={vl_acc:.4f}  auc={vl_auc:.4f}"
         )
 
+        logger.log(epoch, tr_loss, tr_acc, tr_auc, vl_loss, vl_acc, vl_auc)
+
         if vl_auc > best_val_auc:
             best_val_auc = vl_auc
-            ckpt_path = os.path.join(args.save_dir, "best.pth")
+            ckpt_path = os.path.join(run_dir, "best.pth")
             torch.save({"epoch": epoch, "model": model.state_dict(),
-                        "val_auc": vl_auc}, ckpt_path)
+                        "val_auc": vl_auc, "config": vars(args)}, ckpt_path)
             print(f"  -> Saved best checkpoint (val AUC={vl_auc:.4f})")
+
+    logger.save_curves()
 
     # Final test evaluation
     print("\nLoading best checkpoint for test evaluation...")
-    ckpt = torch.load(os.path.join(args.save_dir, "best.pth"), map_location=device)
+    ckpt = torch.load(os.path.join(run_dir, "best.pth"), map_location=device)
     model.load_state_dict(ckpt["model"])
     ts_loss, ts_acc, ts_auc = run_epoch(model, test_loader, criterion,
                                          None, device, train=False)
     print(f"Test  loss={ts_loss:.4f}  bal_acc={ts_acc:.4f}  auc={ts_auc:.4f}")
+    print(f"\nRun artifacts saved to: {run_dir}")
 
 
 if __name__ == "__main__":
